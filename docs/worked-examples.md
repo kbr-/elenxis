@@ -1,5 +1,38 @@
 # Worked examples and recorded results
 
+## Your first relation review
+
+A booking request needs an available slot. Suppose the first draft admits every request,
+including one made when zero slots remain. Save this as `MyReview.lean` in the checkout:
+
+```lean
+import SpecTools.RelationAudit
+
+namespace Booking
+open SpecTools.RelationAudit
+
+def admitted (_slots : Nat) : Prop := True
+def available (slots choice : Nat) : Prop := choice < slots
+
+theorem noSlot : ¬ total admitted available := by
+  intro offers
+  obtain ⟨slot, h⟩ := offers 0 trivial
+  exact Nat.not_lt_zero slot h
+
+#eval show Lean.Elab.Command.CommandElabM Unit from do
+  let report ← review ⟨``admitted, [("booking", ``available)], .total, [], [``noSlot]⟩
+  IO.println report.compress
+end Booking
+```
+
+Run `lake env lean MyReview.lean`. Look for `"scope":"total"`, the accepted negative certificate
+and `"status":"refuted"`. The check succeeds because the certificate proves that the requested
+guarantee fails. The ID is an author-supplied annotation in this standalone review.
+Remove the certificate from the last list and rerun: the status becomes `unresolved`.
+Should a request with zero slots be excluded, or should “no slot available” be a valid outcome?
+Those decisions lead to different contracts. Once the owner chooses, record the clause and bind it
+to the declaration as shown in the [reference](reference.md#replay-and-requirement-views).
+
 The examples below include recorded model responses. Use the linked fixtures to reproduce the formal checks. Commands use the repository root as their working directory.
 
 ## Age limit (synthetic)

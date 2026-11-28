@@ -14,11 +14,11 @@ Suppose a sorting routine deletes its entire input and returns an empty list. Yo
 output is always sorted. You can ship a verified routine that loses every record. The missing
 requirement is that sorting must preserve the input elements, including duplicates.
 
-Elenxis makes the specification itself the subject of review. Challenge it with the empty-output
-routine, check which rules admit it, and hand the owner an input on which the choice matters.
-The same approach works when a rule can never fire, two readings disagree at a boundary, or a
-group of individually reasonable requirements leaves no possible answer. Lean checks the formal
-evidence. The person who owns the requirement decides what the rule should say.
+A specification defines which behaviors are allowed. A weak sorting contract admits data loss.
+Adding a ten-element limit goes too far and excludes valid results. Contradictory rules can leave
+no possible result at all. Elenxis lets you challenge those boundaries directly. When two readings
+of a requirement disagree, Lean can check an example that separates them and the owner can decide
+which behavior to keep.
 
 ## What can I ask about a specification?
 
@@ -70,6 +70,8 @@ getting a contract wrong. [Executable sorting example](examples/sorting/Counterm
    witness, quoted clause and source path with your own. Pass your rows and namespace to
    `SpecTools.Audit.run` with `emitEvidence := true`. Run the file with Lake as above. Read the
    statement, dependencies and issues in the emitted `elenxis.audit.v1` object.
+   For a standalone contract you can edit without a ledger, try the
+   [minimal relation review](docs/worked-examples.md#your-first-relation-review).
 3. To add a second reader, point `SPEC_TOOLS_BACKEND` at a backend configuration and run the same
    driver. Its `Gaps.runConfigured` call sends the source prose and ledger statements for review.
    Choose Claude Code, Codex or a trusted command adapter according to where those inputs may go.
@@ -95,8 +97,14 @@ permits `{2, 0}`. Outputs 1, 2 and 0 witness compatibility of A/B, B/C and A/C r
 For the same admissible input, no output satisfies all three. Run
 `lake env lean fixtures/RelationReview.lean`: the group's totality claim has status `refuted`.
 The fixture checks the negative certificate for the triple and rejects a pairwise certificate
-offered for the triple. An implementer can take that contradiction back to the requirements owner
-before writing any code. [Relation audit](fixtures/RelationReview.lean)
+offered for the triple. These fields from the emitted report show exactly which claim failed:
+
+```json
+{"requirements":["A","B","C"],"proposition":"total allowed (together (together ab bc) ca)","status":"refuted"}
+```
+
+An implementer can take that contradiction back to the requirements owner before writing any
+code. [Relation audit](fixtures/RelationReview.lean)
 
 **3. Two readings, one question for the salon owner.** In a fictional booking call, Mae says
 “Two no-shows and we don't take another booking for a kids' cut.” Later she reads a note setting
@@ -122,6 +130,27 @@ showing the owner precisely what needs another look. [Signing regressions](Tests
 [Requirement views](docs/reference.md#replay-and-requirement-views)
 
 ## Working with a coding agent
+
+Paste this prompt into Codex, Claude Code or another coding agent in the checkout. Replace the
+bracketed path with your requirements file.
+
+```text
+Review [requirements file] with Elenxis before implementation. Read the Quickstart and
+docs/reference.md. Preserve the original clauses and give each a stable ledger ID. Draft
+the corresponding Lean contracts and list anything that needs an external check.
+
+Try to break the draft. Check whether the premises can hold together, whether every admissible
+input has an output, and whether the whole group can share one. Challenge weak contracts with a
+bad model and strong ones with an excluded example. For competing readings, look for an input
+that gives different outcomes. Record the exact proposition and run its Lean check.
+
+Deliver the ledger, review drivers, commands, and emitted reports. For each requirement record
+the witness or certificate, assumptions, provenance and open obligations. Keep model suggestions
+separate from checked claims. At a material choice the text leaves open, give the owner the
+original clause, a concrete scenario, and both outcomes. Stop that decision there and continue
+independent checks. Leave approval pending until the owner decides and signs. Replay the signed
+packet against current contracts before handing it on. Leave implementation to the next stage.
+```
 
 | Stage | Responsibility | What the next person or tool receives |
 | --- | --- | --- |
@@ -167,6 +196,10 @@ establish no detection advantage over the standalone model. [Full tables, costs 
 - [Reference](docs/reference.md) — ledger format, audit scopes, mutation operators, certificates and report schemas.
 - [Worked examples](docs/worked-examples.md) — age-limit and sorting transcripts, model configuration and historical measurements.
 - [Backends](docs/backends.md) — connect an agent or model and understand where review inputs go.
+- Run `lake exe spec-tools --help` for command names and arguments. If Lean cannot find
+  `SpecTools`, run `lake build` from the directory containing `lakefile.toml`, then retry with
+  `lake env lean`. If a mutation is inconclusive, inspect its `obligation` and `reason` before
+  changing the specification.
 - To report a problem, include the requirement, expected behavior, command and observed output in
   a [GitHub issue](https://github.com/kbr-/elenxis/issues). For changes, include a small fixture
   that distinguishes the old behavior from the proposed one and run `lake test`.

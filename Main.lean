@@ -1018,11 +1018,13 @@ def checkCoverageDraft (args : List String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["--help"] | ["-h"] => IO.println usage; return 0
   | ["evidence-view", id, file] =>
     let manifest ← IO.FS.readFile file
     match Lean.Json.parse manifest >>= Lean.fromJson? >>= SpecTools.RequirementView.view id with
     | .ok report => IO.println report.compress; return 0
     | .error reason => IO.eprintln reason; return 1
+  | "evidence-view" :: _ => IO.eprintln "usage: spec-tools evidence-view ID MANIFEST.json"; return 2
   | "ask" :: rest => ask rest
   | "clauses" :: rest => clauses rest
   | "draft-check" :: rest => checkCoverageDraft rest
