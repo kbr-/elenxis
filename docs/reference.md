@@ -231,7 +231,9 @@ elaborated baseline. `capture` makes the packet from a trusted Lean environment.
 OpenSSH allowed-signers file authorizes the expected owner for the `elenxis-owner-approval-v1`
 namespace. The owner signs the receipt carrying the snapshot. The verifier compares exact values and
 reports owner acceptance independently of definition matching. The snapshot includes the types and
-bodies of reachable definitions. The calling project controls the signer policy and trusts its Lean
+bodies of reachable definitions and the constructor lists and types of reachable inductive families.
+An older signed packet that omitted this information will compare as stale. Generate the current
+packet for owner review and a new signature. The calling project controls the signer policy and trusts its Lean
 environment, including opaque bodies and imported artifacts. The [salon approval
 example](../examples/owners/salon-call/#a-signed-synthetic-decision) uses an explicitly synthetic
 identity.

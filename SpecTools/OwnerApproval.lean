@@ -98,9 +98,14 @@ private def dependencies (env : Environment) (roots : Array Name) : List (Name �
     let value := match info with
       | .defnInfo definition => some definition.value
       | _ => none
-    result := (name, reprStr (info.levelParams, info.type, value)) :: result
+    let expression := reprStr (info.levelParams, info.type, value)
+    -- A quantified type can gain an inhabitant while its name and type stay identical.
+    let (description, family) := match info with
+      | .inductInfo i => (expression ++ reprStr (i.all, i.ctors), i.all ++ i.ctors)
+      | _ => (expression, [])
+    result := (name, description) :: result
     pending := info.type.getUsedConstants.toList ++
-      (value.map (·.getUsedConstants.toList)).getD [] ++ pending
+      (value.map (·.getUsedConstants.toList)).getD [] ++ family ++ pending
   return result.mergeSort (fun left right => left.1.toString ≤ right.1.toString)
 
 /-- Read a review packet from a trusted baseline already elaborated by the current Lean process. -/

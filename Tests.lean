@@ -21,6 +21,16 @@ open Lean in
 def testSignedDecision : IO Unit := IO.FS.withTempDir fun dir => do
   let args := #["env", "lean", "examples/owners/salon-call/OwnerApproval.lean"]
   let snapshot ← IO.ofExcept <| Json.parse (← IO.Process.run { cmd := "lake", args })
+  -- The same predicate changes meaning when its quantified type gains a constructor.
+  let driver ← IO.FS.readFile "examples/owners/salon-call/OwnerApproval.lean"
+  let variant := dir / "Domain.lean"
+  let captureDomain (constructors : String) := do
+    let source := driver.replace "def Reviewed.cutoff" ("inductive Ticket where\n" ++ constructors ++ "\ndef Reviewed.cutoff")
+    IO.FS.writeFile variant (source.replace "noShows < Reviewed.cutoff" "noShows < Reviewed.cutoff ∧ Nonempty Ticket")
+    IO.ofExcept <| Json.parse (← IO.Process.run { cmd := "lake", args := #["env", "lean", variant.toString] })
+  let emptyDomain ← captureDomain ""
+  let inhabitedDomain ← captureDomain "  | issued"
+  ensure (emptyDomain != inhabitedDomain) "Owner snapshot missed a newly inhabitable contract domain"
   let key := (dir / "owner").toString
   let receipt := dir / "receipt.json"
   let _ ← IO.Process.run { cmd := "ssh-keygen", args := #["-q", "-t", "ed25519", "-N", "", "-f", key] }
