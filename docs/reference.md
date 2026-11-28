@@ -94,8 +94,8 @@ unassessed. Their evidence comes from the corresponding checks:
 - `Adversarial.audit` with `emitEvidence := true` emits `elenxis.adversarial.v1`. Each checked model
   has a named law, certificate and outcome. One model can satisfy a supporting law and violate its
   parent law.
-- `OwnerApproval.check` emits separate receipts for the signed decision and the formal contract
-  comparison. Each receipt identifies the revision it covers. A valid acceptance signed for the
+- `OwnerApproval.check` emits an owner report with signature authenticity, snapshot freshness and
+  contract conformance. A successful comparison also emits a `contractMatch` record. A valid acceptance signed for the
   same owner and subject but a different snapshot emits `ownerAcceptance: stale` and fails the
   check. Ask for review of the current packet even if its revision label stayed the same.
 

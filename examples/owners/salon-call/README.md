@@ -64,5 +64,13 @@ ssh-keygen -Y sign -f "$dir/owner" -n elenxis-owner-approval-v1 "$dir/receipt.js
 ELENXIS_OWNER_APPROVAL_DIR="$dir" lake env lean "$source"
 ```
 
-The report gives the verified synthetic identity and decision identifier, followed by the result of
-the Lean definition comparison.
+Inspect the owner report with schema `elenxis.owner.v1`. In the matching example its fields include:
+
+```json
+{"signatureAuthenticity":"verified","snapshotFreshness":"current","contractConformance":"verified"}
+```
+
+These fields answer separate questions. Editing the reviewed prose makes the signed snapshot stale.
+Keeping that snapshot and changing only `Current.onlineBooking` to admit the boundary case keeps
+the signature valid and makes contract conformance fail. The verifier emits a partial owner report
+and returns an error. The [signed-decision regression](../../../Tests.lean) exercises both paths.
