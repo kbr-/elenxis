@@ -165,6 +165,7 @@ private def assess (entry : Candidate) (attempt : Attempt) : MetaM Json := do
 /-- A campaign checks the supplied candidates against the named declarations in this environment. -/
 def review (entries : List Candidate) (schedule : Option (List ScheduledCheck) := none)
     (requirementsFile : Option System.FilePath := none) : CommandElabM Json := do
+  let manifest ← Evidence.readManifest
   let mut seen := ∅
   let mut records := #[]
   for entry in entries do
@@ -184,6 +185,7 @@ def review (entries : List Candidate) (schedule : Option (List ScheduledCheck) :
       | _ => pure Json.null
     records := records.push <| Json.mkObj [
       ("id", toJson entry.id), ("requirement", toJson entry.requirement), ("revision", toJson entry.revision),
+      ("association", Evidence.link none manifest entry.requirement entry.original),
       ("origin", toJson entry.origin), ("original", toJson entry.original), ("candidate", toJson entry.candidate),
       ("originalDefinition", ← definition entry.original), ("namedCandidateDefinition", candidateBody),
       ("attempted", toJson (!attempts.isEmpty)), ("checks", toJson attempts), ("scenario", toJson entry.scenario),
@@ -196,9 +198,10 @@ def review (entries : List Candidate) (schedule : Option (List ScheduledCheck) :
     (match e.candidate with | .named n => [n] | _ => []) ++ (e.attempts.flatMap fun a =>
       a.certificate.toList ++ (match a.challenge with | .distinguishes _ n => [n] | _ => []))
   let source ← SpecTools.Evidence.requirementSource requirementsFile
-  SpecTools.Evidence.attachReport `SpecTools.Mutation.review "mutation.v1" (toJson (entries, schedule, Ledger.acceptedAxioms, source)) roots <|
+  SpecTools.Evidence.attachWith manifest `SpecTools.Mutation.review "mutation.v1" (toJson (entries, schedule, Ledger.acceptedAxioms, source)) roots <|
     Json.mkObj [("schema", "elenxis.mutation.v1"), ("leanVersion", toJson Lean.versionString),
-    ("missingScheduledChecks", toJson missing),
+    ("missingScheduledChecks", toJson missing), ("scheduledAssociations", toJson (missing.getD [] |>.map fun p =>
+      Evidence.link none manifest p.requirement p.original)),
     ("sourceFile", toJson (← getFileName)),
     ("candidates", .arr records)]
 

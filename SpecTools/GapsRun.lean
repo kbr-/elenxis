@@ -159,6 +159,7 @@ def run (rows : List Row) (prose : String) (backend : Backend) (timeoutMs : Nat 
   IO.println s!"{total} gaps, {report.refused.length} proposals refused"
   IO.println "Semantic completeness: unassessed."
   if emitEvidence then
+    let manifest ← Audit.rowManifest rows
     let mechanical := verification.issues ++ decided facts rows checked
     let findings := kinds.flatMap fun k => (report.byKind k).map fun g => Json.mkObj [
       ("row", toJson g.row), ("kind", toJson k.name), ("reason", toJson g.why),
@@ -167,10 +168,10 @@ def run (rows : List Row) (prose : String) (backend : Backend) (timeoutMs : Nat 
       rules.map Prose.ruleJson)
     let scopeRoots := if rules.isEmpty then [] else
       [`Loans.Req.get, `Loans.Req.kind, `Loans.Req.vals, `Loans.rules, `Loans.refused_of, `Loans.fires, `Loans.refused]
-    IO.println (← Evidence.attachWith (← Audit.rowManifest rows) `SpecTools.Gaps.run "gaps.v1" inputs
+    IO.println (← Evidence.attachWith manifest `SpecTools.Gaps.run "gaps.v1" inputs
       (Audit.evidenceRoots rows ++ scopeRoots) <|
       Json.mkObj [("schema", "elenxis.gaps.v1"), ("rows", toJson (rows.map (·.id))),
-      ("completedReadings", toJson readings.length), ("findings", toJson findings),
+      ("associations", toJson (Audit.rowAssociations rows manifest)), ("completedReadings", toJson readings.length), ("findings", toJson findings),
       ("refusedProposals", toJson report.refused), ("checkedRefusals", toJson verification.covered),
       ("semanticCompleteness", "unassessed")]).compress
   IO.println usageLine

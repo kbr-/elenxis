@@ -199,16 +199,19 @@ def audit (root : Name) (semantics : List SemanticEntry) (supporting : List Supp
     covered.foldl (fun names name => names.insert name) admitted
   IO.println s!"Adversarial audit: {names.length} written theorems covered"
   if emitEvidence then
+    let manifest ← Evidence.readManifest
+    let links (subject : Name) := (manifest.map (·.requirements)).getD [] |>.filterMap fun row =>
+      if row.declarations.contains subject then some (Evidence.link none manifest row.id subject) else none
     let rejected := semantics.flatMap fun entry => entry.attacks.map fun attack => Json.mkObj [
       ("subject", toJson entry.theoremName), ("law", toJson entry.law), ("model", toJson attack.mutant),
-      ("status", "refuted"), ("certificate", toJson attack.refutation)]
+      ("associations", toJson (links entry.theoremName)), ("status", "refuted"), ("certificate", toJson attack.refutation)]
     let satisfying := supporting.map fun entry => Json.mkObj [
       ("subject", toJson entry.theoremName), ("law", toJson entry.law), ("model", toJson entry.mutant),
-      ("status", "satisfies"), ("certificate", toJson entry.survival)]
+      ("associations", toJson (links entry.theoremName)), ("status", "satisfies"), ("certificate", toJson entry.survival)]
     let roots := covered ++ (semantics.flatMap fun e => [e.law, e.implementation] ++ e.attacks.map (·.mutant)) ++
       (supporting.flatMap fun e => [e.law, e.implementation, e.parent, e.mutant])
     let source ← Evidence.requirementSource requirementsFile
-    IO.println (← Evidence.attachReport `SpecTools.Adversarial.audit "adversarial.v1" (toJson (root, semantics, supporting, acceptedAxioms, source))
+    IO.println (← Evidence.attachWith manifest `SpecTools.Adversarial.audit "adversarial.v1" (toJson (root, semantics, supporting, acceptedAxioms, source))
       roots <| Json.mkObj [("schema", "elenxis.adversarial.v1"), ("root", toJson root),
       ("sourceTheorems", toJson names), ("checkedClaims", toJson (rejected ++ satisfying))]).compress
 

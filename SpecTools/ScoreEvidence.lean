@@ -119,6 +119,7 @@ def journal (keyRaw findingsRaw : Json) (reviewFile : Option ReviewFile) :
   let reviews := indexBy HumanDecision.evidenceId human
   let proofRefs := indexBy Prod.fst <| (findings.findings.zip raw).map fun (finding, value) =>
     (finding.evidenceId, ((optionalField value "formal").toOption.join : Option ProofReference))
+  let manifest ← SpecTools.Evidence.readManifest
   let mut distinctions : Array Json := #[]
   let mut judgments : Array Json := #[]
   for finding in coherent findings.findings do
@@ -132,14 +133,24 @@ def journal (keyRaw findingsRaw : Json) (reviewFile : Option ReviewFile) :
     if let some (some proof) := agree (fun a b => decide (a = b)) proposed then
       if let some binding := finding.property.bind (fun id => formalKey[id]?) then
         if let some report ← checked binding proof then
-          distinctions := distinctions.push (report.setObjVal! "evidenceId" (toJson finding.evidenceId))
+          distinctions := distinctions.push (report.setObjVal! "evidenceId" (toJson finding.evidenceId)
+            |>.setObjVal! "reference" (toJson binding.reference)
+            |>.setObjVal! "association" (SpecTools.Evidence.link none manifest binding.property binding.reference))
+  let questions := raw.filterMap fun entry => do
+    let id ← (entry.getObjValAs? String "property").toOption
+    let q ← (entry.getObjVal? "ownerQuestion").toOption
+    guard (q != Json.null)
+    let some binding := formalKey[id]? | return entry.setObjVal! "association" Json.null
+    return entry.setObjVal! "reference" (toJson binding.reference)
+      |>.setObjVal! "association" (SpecTools.Evidence.link none manifest id binding.reference)
   let roots := ((bindings.getD []).flatMap fun b => [b.reference, b.candidate]) ++
     (raw.flatMap fun j => ((optionalField j "formal").toOption.join : Option ProofReference).toList.flatMap
       (fun p => [p.theoremName, p.observation]))
-  SpecTools.Evidence.attachReport `SpecTools.Score.Evidence.journal "discrimination.v1"
+  SpecTools.Evidence.attachWith manifest `SpecTools.Score.Evidence.journal "discrimination.v1"
     (toJson (keyRaw, findingsRaw, reviewFile, Adversarial.acceptedAxioms)) roots <|
     summary.setObjVal! "schema" "elenxis.discrimination.v1"
     |>.setObjVal! "findings" (toJson raw)
+    |>.setObjVal! "semanticQuestions" (toJson questions)
     |>.setObjVal! "distinguished" (if distinctions.isEmpty then toJson "unknown" else .arr distinctions)
     |>.setObjVal! "humanReviewed" (if judgments.isEmpty then toJson "unknown" else toJson judgments)
 

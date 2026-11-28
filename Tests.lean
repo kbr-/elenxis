@@ -40,6 +40,24 @@ def testSignedDecision : IO Unit := IO.FS.withTempDir fun dir => do
       (Json.parse line >>= (·.getObjValAs? String "ownerAcceptance")).toOption
     ensure ((run.exitCode == 0) == (expected == "verified")) output
     ensure (receipts == [if expected == "rejected" then "invalid" else expected]) output
+    if expected == "verified" then
+      let source ← IO.FS.readFile "examples/owners/salon-call/OwnerApproval.lean"
+      for (before, after, contracts, success) in [
+          ("noShows < 2", "noShows ≤ 2", "failed", false),
+          ("check files bindings", "discard <| checkOwner (← capture files bindings)", "unassessed", true)] do
+        let variant := dir / "OwnerCheck.lean"
+        IO.FS.writeFile variant (source.replace before after)
+        let checked ← IO.Process.output {
+          cmd := "lake", args := #["env", "lean", variant.toString],
+          env := #[("ELENXIS_OWNER_APPROVAL_DIR", some dir.toString)] }
+        let log := checked.stdout ++ checked.stderr
+        let reports := (log.splitOn "\n").filterMap fun line => (Json.parse line).toOption
+        let [report] := reports.filter (fun r => (r.getObjValAs? String "schema").toOption == some "elenxis.owner.v1")
+          | throw <| IO.userError log
+        ensure ((checked.exitCode == 0) == success) log
+        for (field, value) in [("signatureAuthenticity", "verified"), ("snapshotFreshness", "current"),
+            ("contractConformance", contracts), ("ownerAcceptance", "partial")] do
+          ensure ((report.getObjValAs? String field).toOption == some value) log
     IO.FS.removeFile (dir / "receipt.json.sig")
 
 def scratch (name : String) : IO System.FilePath := do
@@ -1006,7 +1024,8 @@ def main : IO Unit := do
       let view ← IO.ofExcept (Lean.Json.parse result.stdout)
       let dimensions ← IO.ofExcept (view.getObjVal? "dimensions")
       let found ← IO.ofExcept (dimensions.getObjValAs? (List Lean.Json) "consistency")
-      ensure (found.length == 1 && (dimensions.getObjVal? "ownerApproval").toOption == some (.arr #[])) result.stdout
+      let issues ← IO.ofExcept (dimensions.getObjValAs? (List Lean.Json) "associationIssues")
+      ensure (found.isEmpty && issues.length == 1) result.stdout
   let groups ← [("signed decisions", testSignedDecision), ("mutation review", mutationReview),
       ("semantic evidence", semanticEvidence), ("domain audit", domainAudit), ("relation review", relationReview),
       ("command adapter", testCommandAdapter), ("usage", testUsage), ("prose", testProse),

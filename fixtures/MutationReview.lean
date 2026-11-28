@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 import SpecTools.Mutation
+import SpecTools.RequirementView
 
 namespace MutationReview
 open SpecTools.Mutation SpecTools.Score.Evidence
@@ -139,5 +140,25 @@ run_cmd do
     unless (check.getObjValAs? String "status").toOption == some "established" do
       throwError "operator failed: {r}"
   IO.println report.compress
+
+set_option specTools.evidenceManifest "fixtures/mutation-associations.json" in
+open Lean SpecTools in
+run_cmd do
+  let question : OwnerQuestion := ⟨"Exclude zero", "Allow zero", "Rejected", "Accepted", "May zero pass?", none⟩
+  let report ← review [{base with requirement := "R", ownerQuestion := question},
+    {base with id := "misattributed", requirement := "S", ownerQuestion := question}]
+  let wrong ← ofExcept <| report.getObjVal? "candidates" >>= (·.getArrVal? 1)
+  let status ← ofExcept <| wrong.getObjVal? "checks" >>= (·.getArrVal? 0) >>= (·.getObjValAs? String "status")
+  unless status == "established" do throwError "The control needs a valid certificate"
+  let owner := Json.mkObj [("schema", "elenxis.owner.v1"), ("requirements", toJson ["R","S"]),
+    ("receiptKey", "fixture"), ("ownerAcceptance", "verified"), ("signatureAuthenticity", "verified"),
+    ("snapshotFreshness", "current"), ("contractConformance", "verified"),
+    ("specification", ← ofExcept (report.getObjVal? "specification"))]
+  for (id, accepted, issues) in [("R", 1, 0), ("S", 0, 1)] do
+    let joined ← ofExcept <| RequirementView.view id [⟨report, none⟩, ⟨owner, some owner⟩]
+    let dims ← ofExcept (joined.getObjVal? "dimensions")
+    for (field, count) in [("mutation", accepted), ("associationIssues", issues),
+        ("pendingSemanticDecisions", accepted), ("pendingApproval", 0)] do
+      unless (← ofExcept (dims.getObjValAs? (List Json) field)).length == count do throwError "{joined}"
 
 end MutationReview

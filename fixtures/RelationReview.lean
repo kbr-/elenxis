@@ -59,7 +59,8 @@ run_cmd do
     let joined ← ofExcept <| SpecTools.RequirementView.view id [⟨group, some group⟩]
     let dims ← ofExcept <| joined.getObjVal? "dimensions"
     let groups ← ofExcept <| dims.getObjValAs? (List Json) "consistency"
-    unless groups.length == (if id == "D" then 0 else 1) do throwError "{joined}"
+    let annotations ← ofExcept <| dims.getObjValAs? (List Json) "associationIssues"
+    unless groups.isEmpty && annotations.length == (if id == "D" then 0 else 1) do throwError "{joined}"
   IO.println group.compress
 
 end RelationReview
@@ -90,7 +91,9 @@ run_cmd do
     unless (← ofExcept (split.getObjValAs? (List Json) "groups")).length == 2 do throwError "{split}"
   let owner := a.setObjVal! "schema" "elenxis.owner.v1" |>.setObjVal! "requirements" (toJson ["R"])
     |>.setObjVal! "receiptKey" "same decision" |>.setObjVal! "ownerAcceptance" "verified"
-  for (replay, expected) in [(none, "unassessed"), (some owner, "verified"),
+  let complete := owner.setObjVal! "signatureAuthenticity" "verified" |>.setObjVal! "snapshotFreshness" "current"
+    |>.setObjVal! "contractConformance" "verified"
+  for (replay, expected) in [(none, "unassessed"), (some complete, "verified"), (some owner, "unassessed"),
       (some (owner.setObjVal! "receiptKey" "different"), "unassessed"),
       (some (owner.setObjVal! "ownerAcceptance" "stale"), "stale"),
       (some (owner.setObjVal! "ownerAcceptance" "invalid"), "invalid")] do
@@ -98,6 +101,24 @@ run_cmd do
     let value ← ofExcept <| result.getObjVal? "dimensions" >>= (·.getObjVal? "ownerApproval") >>=
       (·.getArrVal? 0) >>= (·.getObjVal? "evidence") >>= (·.getObjValAs? String "currentValidity")
     unless value == expected do throwError "{result}"
+  let subject := toJson ``RelationReview.ab
+  let link := Json.mkObj [("id", "R"), ("status", "validated"), ("declarations", toJson [subject])]
+  let observations := ["conflicting evidence", "refuted", "unresolved", "not applicable"].map fun status =>
+    Json.mkObj [("subject", subject), ("status", toJson status)]
+  let row := Json.mkObj [("id", "R"), ("declarations", toJson [Json.mkObj [("name", subject)]]),
+    ("applicability", toJson observations)]
+  let linked := a.setObjVal! "rows" (toJson [row]) |>.setObjVal! "associations" (toJson [link])
+  let gaps := linked.setObjVal! "schema" "elenxis.gaps.v1" |>.setObjVal! "rows" (toJson ["R"])
+    |>.setObjVal! "completedReadings" (toJson 1) |>.setObjVal! "findings" (toJson [
+      Json.mkObj [("row","R"), ("kind","undecided"), ("reason","Is zero allowed?")]])
+  let q := Json.mkObj [("property","R"), ("reference",subject), ("ownerQuestion","Must zero be excluded?"),
+    ("association", Evidence.link none (some (manifest "A" "Original")) "R" ``RelationReview.ab)]
+  let disc := a.setObjVal! "schema" "elenxis.discrimination.v1" |>.setObjVal! "semanticQuestions" (toJson [q])
+  let combined ← ofExcept <| view "R" [⟨linked, none⟩, ⟨gaps, none⟩, ⟨disc, none⟩, ⟨complete, some complete⟩]
+  let dims ← ofExcept (combined.getObjVal? "dimensions")
+  for (field, count) in [("conflicts", 1), ("refutedObjectives", 1), ("obligations", 1),
+      ("pendingApproval", 0), ("pendingSemanticDecisions", 2)] do
+    unless (← ofExcept (dims.getObjValAs? (List Json) field)).length == count do throwError "{combined}"
 
 open Lean Elab Command SpecTools SpecTools.RelationAudit in
 run_cmd do

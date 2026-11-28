@@ -250,8 +250,9 @@ decision.
   hypotheses.
 - **Requirement evidence** (`spec-tools evidence-view ID manifest.json`) brings the saved checks
   for one requirement together when they share a project and specification snapshot. A replay
-  detects stale evidence. The view distinguishes refuted objectives, unresolved proofs and owner
-  decisions awaiting verification. [Manifest format](docs/reference.md#replay-and-requirement-views)
+  detects stale evidence. Inspect which declarations support each requirement, which questions
+  still need an owner, and whether current contracts match the signed specification.
+  [Manifest format](docs/reference.md#replay-and-requirement-views)
 - **Gaps** (`SpecTools.Gaps`, `SpecTools.GapsRun`): the four gaps between the prose and the
   statements.
 - **Mutation review** (`SpecTools.Mutation.review`) checks proposed changes and behavioral models

@@ -1,0 +1,7 @@
+{
+  "project": "mutation-associations",
+  "requirements": [
+    {"id": "R", "clause": "Require both constraints.", "declarations": ["MutationReview.both"]},
+    {"id": "S", "clause": "Require the upper bound.", "declarations": ["MutationReview.belowTen"]}
+  ]
+}

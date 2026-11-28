@@ -97,10 +97,8 @@ def reportApplicability (rows : List Row) (strict : Bool)
           if negative then refutes := refutes || ok else supports := supports || ok
       let result := domainResult supports refutes
       let status := match result with
-        | .established => "established"
-        | .refuted => "refuted"
-        | .unresolved => "unresolved"
         | .conflicting => "conflicting evidence"
+        | state => (Evidence.Assessment.checked state).label
       let statement ← liftTermElabM <| withOptions (·.setBool `pp.explicit true) (ppExpr p)
       IO.println s!"  {label}: {status} ({statement})"
       observe index {
@@ -309,13 +307,19 @@ theorem ordinaryAudit_review_scope (row : Row) (facts : Facts) (checked : Checke
     evidence.ownerApproval = "unassessed" := by
   exact ⟨rfl, rfl, rfl⟩
 
+def rowAssociations (rows : List Row) (manifest : Option Evidence.Manifest) : List Json :=
+  let ledger := rows.map fun row =>
+    ({ id := row.id, clause := row.clause, declarations := row.theorems } : Evidence.Requirement)
+  rows.map fun row => Json.mkObj [("id", toJson row.id), ("declarations", toJson row.theorems),
+    ("status", toJson (Evidence.associationStatus ledger manifest row.id row.theorems).label)]
+
 def rowManifest (rows : List Row) : CommandElabM (Option Evidence.Manifest) := do
   let manifest ← Evidence.readManifest
   if let some m := manifest then
     for row in rows do
-      unless m.requirements.any (fun r => r.id == row.id && r.clause == row.clause &&
-          row.theorems.all r.declarations.contains) do
-        throwError "Evidence manifest differs from ledger row {row.id}"
+      let ledger := [({id := row.id, clause := row.clause, declarations := row.theorems} : Evidence.Requirement)]
+      let status := Evidence.associationStatus ledger m row.id row.theorems
+      unless status == .validated do throwError "Ledger row {row.id}: {status.label}"
   return manifest
 
 def evidenceRoots (rows : List Row) : List Name := rows.flatMap fun row =>
@@ -372,13 +376,14 @@ def run (rows : List Row) (root : Name) (sourceDir : Option System.FilePath := n
       errors := errors ++ [s!"the audit does not import module {m}"]
   let count (label : String) := (counts.lookup label).getD 0
   if emitEvidence then
+    let manifest ← rowManifest rows
     let domains ← observations.get
     let report := Json.mkObj [("schema", "elenxis.audit.v1"), ("requirementsMode", toJson requirements),
-      ("acceptedAxioms", toJson acceptedAxioms), ("issues", toJson errors),
+      ("associations", toJson (rowAssociations rows manifest)), ("acceptedAxioms", toJson acceptedAxioms), ("issues", toJson errors),
       ("rows", toJson (rows.zipIdx.map fun (row, index) => rowEvidence row facts checked (domains.getD index #[])))]
     let roots := evidenceRoots rows
     let inputs := toJson (reprStr rows, root, sourceDir.map toString, requirements, acceptedAxioms, errors)
-    IO.println (← Evidence.attachWith (← rowManifest rows) `SpecTools.Audit.run "audit.v1" inputs roots report).compress
+    IO.println (← Evidence.attachWith manifest `SpecTools.Audit.run "audit.v1" inputs roots report).compress
   IO.println s!"{rows.length} rows: {count "proved"} proved{specificationSuffix requirements (count "specified (unproved)")}, \
     {count "conditional"} conditional, \
     {count "unknown nonvacuity"} unknown nonvacuity, \

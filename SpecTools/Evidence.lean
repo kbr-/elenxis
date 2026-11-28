@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
-import Lean
+import SpecTools.Ledger
 
 namespace SpecTools.Evidence
 open Lean
@@ -66,6 +66,66 @@ structure Manifest where
   project : String
   requirements : List Requirement
   deriving FromJson, ToJson
+
+inductive Association where
+  | validated | annotation | missing | mismatched | ambiguous | stale
+  deriving DecidableEq
+
+def Association.label : Association → String
+  | .validated => "validated" | .annotation => "author-supplied" | .missing => "missing"
+  | .mismatched => "mismatched" | .ambiguous => "ambiguous" | .stale => "stale"
+
+def classifyAssociation (rows : Option (List Requirement)) (id : String) (decls : List Name) : Association :=
+  match rows with
+  | none => .annotation
+  | some rs => match rs.filter (·.id == id) with
+    | [] => .missing
+    | [r] => if decls.all r.declarations.contains then .validated else .mismatched
+    | _ => .ambiguous
+
+theorem validated_requires_declarations (rs : List Requirement) (id : String) (ds : List Name)
+    (r : Requirement) (unique : rs.filter (·.id == id) = [r]) :
+    classifyAssociation (some rs) id ds = .validated ↔ ds.all r.declarations.contains = true := by
+  simp [classifyAssociation, unique]
+
+def associationStatus (ledger : Option (List Requirement)) (manifest : Option Manifest)
+    (id : String) (decls : List Name) (completeRow := false) : Association := Id.run do
+  let localStatus := classifyAssociation ledger id decls
+  let some m := manifest | return localStatus
+  let official := classifyAssociation (some m.requirements) id decls
+  let some rs := ledger | return official
+  if localStatus != .validated then return localStatus
+  if official != .validated then return official
+  let localRow := rs.find? (·.id == id)
+  let manifestRow := m.requirements.find? (·.id == id)
+  let same := localRow.map (·.clause) == manifestRow.map (·.clause) &&
+    (!completeRow || localRow.map (·.declarations) == manifestRow.map (·.declarations))
+  return if same then .validated else .stale
+
+def link (ledger : Option (List Requirement)) (manifest : Option Manifest) (id : String) (decl : Name)
+    (completeRow := false) : Json :=
+  Json.mkObj [("id", toJson id), ("declaration", toJson decl),
+    ("status", toJson (associationStatus ledger manifest id [decl] completeRow).label)]
+
+inductive Assessment where
+  | checked (result : Ledger.DomainResult) | unassessed | notApplicable
+  deriving DecidableEq
+
+def Assessment.label : Assessment → String
+  | .checked .established => "established" | .checked .refuted => "refuted"
+  | .checked .conflicting => "conflicting" | .checked .unresolved => "unresolved"
+  | .unassessed => "unassessed" | .notApplicable => "not applicable"
+
+def Assessment.parse : String → Option Assessment
+  | "established" => some (.checked .established) | "refuted" => some (.checked .refuted)
+  | "conflicting" | "conflicting evidence" => some (.checked .conflicting)
+  | "unresolved" => some (.checked .unresolved) | "unassessed" => some .unassessed
+  | "not applicable" => some .notApplicable | _ => none
+
+theorem Assessment.roundtrip (a : Assessment) : parse a.label = some a := by
+  cases a with
+  | checked d => cases d <;> rfl
+  | _ => rfl
 
 structure Context where
   project : String

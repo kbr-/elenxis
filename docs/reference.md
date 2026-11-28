@@ -574,6 +574,20 @@ does not establish correspondence to the prose. An empty dimension
 means no associated evidence was supplied. A stale finding remains available for inspection.
 Semantic completeness and owner agreement require independent review.
 
+Check `associationIssues` for missing, ambiguous, mismatched, stale or author-supplied links.
+Standalone reviews retain their mathematical certificates in the source report. A mutation names
+the original predicate, a discrimination names its reference, and a collective relation requires
+validated links for every member. Older reports without these links may need a replay.
+
+`pendingSemanticDecisions` carries questions from mutation and discrimination reviews and undecided
+gap findings, with their source evidence and specification context. A signed receipt does not
+answer those questions. `pendingApproval` tracks owner decisions separately.
+
+An owner report exposes `signatureAuthenticity`, `snapshotFreshness` and `contractConformance`.
+A valid current decision with an unchecked or failed contract comparison has `ownerAcceptance`
+of `partial`. Only a completed comparison can produce `verified`. If verification stops before
+emitting a report, current validity remains unassessed. Replay the verifier to assess it.
+
 ## Running
 
 ```bash

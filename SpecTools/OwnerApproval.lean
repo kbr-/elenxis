@@ -126,14 +126,34 @@ def capture (files : Files) (bindings : List ApprovedContract) : CommandElabM Sn
   return ⟨files.subject, files.revision, ← IO.FS.readFile files.prose, coverage,
     Lean.versionString, contracts⟩
 
+inductive Conformance where
+  | verified | failed | unassessed
+  deriving DecidableEq
+
+def Conformance.label : Conformance → String
+  | .verified => "verified" | .failed => "failed" | .unassessed => "unassessed"
+
+def DecisionStatus.label : DecisionStatus → String
+  | .current => "verified" | .stale => "stale" | .rejected => "invalid"
+
+def acceptanceLabel (decision : DecisionStatus) (contracts : Conformance) : String :=
+  if decision == .current && contracts != .verified then "partial" else decision.label
+
+theorem acceptance_verified_iff (decision : DecisionStatus) (contracts : Conformance) :
+    acceptanceLabel decision contracts = "verified" ↔ decision = .current ∧ contracts = .verified := by
+  cases decision <;> cases contracts <;> decide
+
 /-- The signature verifier consumes the exact JSON bytes that are decoded and compared below. -/
-def checkOwner (current : Snapshot) (proof : SignatureFiles) : CommandElabM Receipt := do
+private def verify (current : Snapshot) (proof : SignatureFiles)
+    (compareContracts : Option (CommandElabM Unit)) : CommandElabM Receipt := do
   let bytes ← IO.FS.readFile proof.receipt
   let receipt : Receipt ← ofExcept (Json.parse bytes >>= fromJson?)
   let ids := (← decodeDraft receipt.snapshot.coverage).map (·.source.id)
-  let emit (status : String) := do
+  let emit (decision : DecisionStatus) (signature snapshot : String) (contracts : Conformance) := do
     let report := Json.mkObj [("schema", "elenxis.owner.v1"), ("requirements", toJson ids),
-      ("ownerAcceptance", toJson status), ("owner", toJson proof.owner),
+      ("signatureAuthenticity", toJson signature), ("snapshotFreshness", toJson snapshot),
+      ("contractConformance", toJson contracts.label), ("approvalDecision", toJson decision.label),
+      ("ownerAcceptance", toJson (acceptanceLabel decision contracts)), ("owner", toJson proof.owner),
       ("receiptKey", toJson (toString (hash (proof.owner, bytes)))),
       ("decisionId", toJson receipt.decisionId), ("origin", toJson receipt.origin),
       ("subject", toJson current.subject), ("revision", toJson current.revision),
@@ -144,25 +164,35 @@ def checkOwner (current : Snapshot) (proof : SignatureFiles) : CommandElabM Rece
     "-f", proof.allowedSigners.toString, "-I", proof.owner, "-n", "elenxis-owner-approval-v1",
     "-s", proof.signature.toString] } (some bytes)
   unless checked.exitCode == 0 do
-    emit "invalid"
+    emit .rejected "invalid" "unassessed" .unassessed
     throwError "Owner signature is absent, invalid, or unauthorized for {proof.owner}."
   match decisionStatus proof.owner current receipt true with
   | .current => pure ()
   | .stale =>
-      emit "stale"
+      emit .stale "verified" "stale" .unassessed
       throwError "The signed decision covers a different snapshot. Request a decision on the current packet."
   | .rejected =>
-      emit "invalid"
+      emit .rejected "verified" (if current == receipt.snapshot then "current" else "stale") .unassessed
       throwError "Owner receipt does not accept the current requirements and baseline."
-  emit "verified"
+  match compareContracts with
+  | none => emit .current "verified" "current" .unassessed
+  | some compare =>
+    try compare
+    catch ex =>
+      emit .current "verified" "current" (if ex.isInterrupt then .unassessed else .failed)
+      throw ex
+    emit .current "verified" "current" .verified
   return receipt
+
+/-- Verify the signed decision alone; contract comparison is explicitly unassessed. -/
+def checkOwner (current : Snapshot) (proof : SignatureFiles) : CommandElabM Receipt :=
+  verify current proof none
 
 /-- Successful owner approval and successful definition comparison yield distinct receipts. -/
 def check (files : Files) (bindings : List ApprovedContract) (proof : SignatureFiles) :
     CommandElabM Unit := do
   let current ← capture files bindings
-  let _ ← checkOwner current proof
-  checkApprovedContracts bindings
+  let _ ← verify current proof (some (checkApprovedContracts bindings))
   IO.println (Json.mkObj [("contractMatch", "verified"), ("revision", toJson current.revision)]).compress
 
 end SpecTools.OwnerApproval

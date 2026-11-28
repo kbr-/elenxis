@@ -67,12 +67,7 @@ private def proposition (claim : Claim) : MetaM Expr := do
   return p
 
 def association (rows : Option (List Evidence.Requirement)) (id : String) (decl : Name) : String :=
-  match rows with
-  | none => "author-supplied"
-  | some ledger => match ledger.filter (·.id == id) with
-    | [] => "missing"
-    | [row] => if row.declarations.contains decl then "validated" else "mismatched"
-    | _ => "ambiguous"
+  (Evidence.classifyAssociation rows id [decl]).label
 
 /-- Audit a conjunction over the same input and output using named theorem evidence. -/
 def review (claim : Claim) (requirementsFile : Option System.FilePath := none)
@@ -89,23 +84,14 @@ def review (claim : Claim) (requirementsFile : Option System.FilePath := none)
       if negative then refutes := refutes || accepted else supports := supports || accepted
       certificates := certificates.push <| Json.mkObj [("name", toJson name), ("negative", toJson negative),
         ("accepted", toJson accepted), ("axioms", toJson axioms)]
-  let status := match Ledger.domainResult supports refutes with
-    | .established => "established" | .refuted => "refuted"
-    | .unresolved => "unresolved" | .conflicting => "conflicting"
+  let status := (Evidence.Assessment.checked (Ledger.domainResult supports refutes)).label
   let roots := claim.admissible :: claim.members.map Prod.snd ++ claim.supports ++ claim.refutes ++
     (match claim.scope with | .missingAt n => [n] | .admitsAt x y => [x,y] | _ => [])
   let source ← Evidence.requirementSource requirementsFile
   let manifest : Option Evidence.Manifest ← Evidence.readManifest
   let supplied : Option (List Evidence.Requirement) := ledger.map (List.map fun row =>
     ({ id := row.id, clause := row.clause, declarations := row.theorems } : Evidence.Requirement))
-  let links := claim.members.map fun (id, decl) =>
-    let checked := association (supplied <|> manifest.map Evidence.Manifest.requirements) id decl
-    let status := match supplied, manifest with
-      | some localRows, some m =>
-        if checked == "validated" && toJson (localRows.filter (fun (r : Evidence.Requirement) => r.id == id)) !=
-            toJson (m.requirements.filter (fun (r : Evidence.Requirement) => r.id == id)) then "stale" else checked
-      | _, _ => checked
-    Json.mkObj [("id", toJson id), ("declaration", toJson decl), ("status", toJson status)]
+  let links := claim.members.map fun (id, decl) => Evidence.link supplied manifest id decl (completeRow := true)
   Evidence.attachWith manifest `SpecTools.RelationAudit.review "relation.v1"
     (toJson (claim, Ledger.acceptedAxioms, source, supplied, expected)) roots <|
     Json.mkObj [("schema", "elenxis.relation.v1"), ("requirements", toJson ids), ("claim", toJson claim),
