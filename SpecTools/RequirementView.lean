@@ -12,6 +12,16 @@ structure Input where
 
 private def schema (r : Json) := r.getObjValAs? String "schema"
 private def records (r : Json) (key : String) := r.getObjValAs? (List Json) key
+
+private def discriminationEntries (report : Json) (field : String) : Except String (List Json) := do
+  let .ok value := report.getObjVal? field | return [] -- Older journals omit optional fields.
+  if field == "distinguished" && value == toJson "unknown" then return []
+  let .ok entries := value.getArr? | throw s!"elenxis.discrimination.v1: expected an array in '{field}'"
+  for entry in entries do
+    unless (entry.getObjValAs? String "property").isOk do
+      throw s!"elenxis.discrimination.v1: each '{field}' entry needs a string 'property'"
+  return entries.toList
+
 private def fieldIs (r : Json) (field value : String) := (r.getObjValAs? String field).toOption == some value
 private def key (r : Json) := (r.getObjValAs? Evidence.Fingerprint "fingerprint").toOption
 
@@ -186,11 +196,11 @@ private def singleView (id : String) (inputs : List Input) : Except String Json 
         if names.contains decl || (associations c).any (validated · id decl) then
           items := items.push ("adversarial", c)
     | "elenxis.discrimination.v1" =>
-      let entries := (r.getObjValAs? (List Json) "distinguished").toOption.getD []
+      let entries ← discriminationEntries r "distinguished"
       for c in entries do
         if fieldIs c "property" id then
           items := items.push (if bound c id "reference" then "discrimination" else "associationIssues", c)
-      for c in (records r "semanticQuestions").toOption.getD [] do
+      for c in ← discriminationEntries r "semanticQuestions" do
         if fieldIs c "property" id then
           if let some q := openQuestion c then
             items := items.push (if bound c id "reference" then "pendingSemanticDecisions" else "associationIssues",

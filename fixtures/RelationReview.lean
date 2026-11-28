@@ -114,6 +114,12 @@ run_cmd do
   let q := Json.mkObj [("property","R"), ("reference",subject), ("ownerQuestion","Must zero be excluded?"),
     ("association", Evidence.link none (some (manifest "A" "Original")) "R" ``RelationReview.ab)]
   let disc := a.setObjVal! "schema" "elenxis.discrimination.v1" |>.setObjVal! "semanticQuestions" (toJson [q])
+  for field in ["distinguished", "semanticQuestions"] do
+    for value in [toJson true, toJson [true], toJson [Json.mkObj []]] do
+      let malformed := disc.setObjVal! field value
+      if (view "R" [⟨malformed, none⟩]).isOk then
+        throwError "Malformed {field} was treated as an empty list"
+  discard <| ofExcept <| view "R" [⟨disc.setObjVal! "distinguished" "unknown", none⟩]
   let combined ← ofExcept <| view "R" [⟨linked, none⟩, ⟨gaps, none⟩, ⟨disc, none⟩, ⟨complete, some complete⟩]
   let dims ← ofExcept (combined.getObjVal? "dimensions")
   for (field, count) in [("conflicts", 1), ("refutedObjectives", 1), ("obligations", 1),
