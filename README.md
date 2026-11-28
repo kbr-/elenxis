@@ -6,22 +6,55 @@ the spec?" width="600"> </picture> </p>
 
 **Find out what a Lean specification lets through before you build against it.**
 
-A sort function that always returns `[]` produces a sorted list for every input. Lean can prove
-that. Would your sorting specification accept it? In the Elenxis example, the sortedness rule
-accepts this function on every list. Adding length preservation exposes the failure on `[0]`.
-After `lake build`, run `lake env lean fixtures/MutationReview.lean`.
-[Example source](fixtures/MutationReview.lean)
+A sort function that always returns `[]` produces a sorted list for every input. A proof of
+sortedness passes. Add length preservation and a single input, `[0]`, exposes the missing rule.
+Elenxis lets you run that challenge against the specification itself. [Sorting fixture](fixtures/MutationReview.lean)
 
-Elenxis connects each requirement to its Lean statement and the evidence behind it. Use it to
-challenge a rule with a deliberately broken model, check whether its premises can hold together,
-or compare two readings of the same requirement. A configured language model can flag gaps in the
-prose. When two readings permit different behavior, a concrete case gives the person who owns the
-requirement a decision they can make.
+Use Elenxis when you have requirements in prose and want to know what their Lean formalization
+actually promises. Its reviews answer three questions:
 
-Three rules allow outputs from `{0, 1}`, `{1, 2}` and `{2, 0}`. Every pair shares an output.
-All three together leave the input without one. Run `lake env lean fixtures/RelationReview.lean`
-to see Lean check the pairs and Elenxis report the conflicting group by requirement ID.
-[Relation audit example](fixtures/RelationReview.lean)
+- **What does the rule allow?** Challenge a specification with a broken model, check whether its
+  premises can hold, or prove that several requirements leave an input with no admissible output.
+  [Cross-requirement example](fixtures/RelationReview.lean)
+- **Which decision belongs to the owner?** Compare two readings of a clause on a case where they
+  differ. In the salon example, both rules sound plausible until a parent tries to book after
+  exactly two missed appointments. [The two booking rules](examples/owners/salon-call/Interpretations.lean)
+- **What evidence still applies?** Open the view for one requirement to inspect its declarations,
+  certificates, unanswered questions and signed decision. A replay can reveal a stale result or
+  a current contract that differs from the approved one. [Reading the evidence](docs/reference.md#replay-and-requirement-views)
+
+Lean checks the formal claims. An optional language model compares the statements with the prose.
+The owner decides which behavior was intended.
+
+## Quickstart
+
+```bash
+lake build
+lake env lean fixtures/MutationReview.lean
+```
+
+In the JSON output, find `empty-sorted` and `empty-length`. The first has a certificate that
+the empty-output sorter satisfies sortedness. The second has a certificate that it violates
+length preservation. Both checks run locally without a model. Run `lake test` for the full suite.
+
+### Start a review project
+
+To generate and check a standalone synthetic Lean fixture, run these commands from the Elenxis
+checkout:
+
+```bash
+lake exe spec-tools synthetic generate 42 8 /tmp/elenxis-demo
+lake -d /tmp/elenxis-demo/s42-n8 build
+```
+
+The generated project includes requirements, a specification, executable Lean code, proof
+obligations and an audit ledger. It uses the local Elenxis checkout as a Lake dependency. See [the
+optional Python export](docs/reference.md#optional-cross-language-target).
+
+For your own specification, write a ledger beside it, one row per clause of the prose, naming the
+theorems that state the clause and the witnesses showing their hypotheses can hold, and run
+`SpecTools.Audit.run` and `SpecTools.Gaps.runConfigured` from it
+([docs/reference.md](docs/reference.md)).
 
 ## Examples
 
@@ -188,36 +221,6 @@ input in one context and a proof that another context has none.
 
 The model never gets the last word on anything Lean can decide, and every finding names the row of
 the clause it concerns.
-
-## Quickstart
-
-```bash
-lake build                                   # the library and the spec-tools command
-lake env lean examples/age-limit/Wrong.lean  # the audit: no model
-SPEC_TOOLS_BACKEND=$PWD/examples/backend.json lake env lean examples/age-limit/Wrong.lean
-lake test                                    # the tests, which call no model
-```
-
-The third line calls Claude Code with its own login; [docs/backends.md](docs/backends.md) configures
-Codex or any other harness, provider or local model instead. A `command` adapter runs an executable
-you name: it is trusted code, and the launcher is no sandbox.
-
-To generate and check a standalone synthetic Lean fixture, run these commands from the Elenxis
-checkout:
-
-```bash
-lake exe spec-tools synthetic generate 42 8 /tmp/elenxis-demo
-lake -d /tmp/elenxis-demo/s42-n8 build
-```
-
-The generated project includes requirements, a specification, executable Lean code, proof
-obligations and an audit ledger. It uses the local Elenxis checkout as a Lake dependency. See [the
-optional Python export](docs/reference.md#optional-cross-language-target).
-
-For your own specification, write a ledger beside it, one row per clause of the prose, naming the
-theorems that state the clause and the witnesses showing their hypotheses can hold, and run
-`SpecTools.Audit.run` and `SpecTools.Gaps.runConfigured` from it
-([docs/reference.md](docs/reference.md)).
 
 ## The life of a contract
 
