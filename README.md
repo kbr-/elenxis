@@ -20,6 +20,15 @@ no possible result at all. Elenxis lets you challenge those boundaries directly.
 of a requirement disagree, Lean can check an example that separates them and the owner can decide
 which behavior to keep.
 
+<details>
+<summary>Comic: I’ll Just Write a Function</summary>
+
+![Grothcorruptus goes from junior developer to category theorist. His deduplication function compiles, but invoice A is charged twice in the batch A, B, A.](docs/just-write-a-function.webp)
+
+*“No adjacent duplicates” is not “one charge per invoice.”*
+
+</details>
+
 ## What can I ask about a specification?
 
 | Review | Question | How Elenxis answers |
